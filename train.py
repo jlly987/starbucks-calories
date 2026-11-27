@@ -30,7 +30,7 @@ from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import Ridge
 from sklearn.metrics import mean_absolute_error, r2_score
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import KFold, cross_validate, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
@@ -56,13 +56,53 @@ def create_preprocessor():
     )
 
 
+tree_counts = [100, 200]
+cross_validation = KFold(n_splits=3, shuffle=True, random_state=42)
+tree_comparison = []
+
+for tree_count in tree_counts:
+    cross_validation_model = Pipeline(
+        steps=[
+            ("preprocess", create_preprocessor()),
+            ("regressor", RandomForestRegressor(n_estimators=tree_count, random_state=42)),
+        ]
+    )
+    scores = cross_validate(
+        cross_validation_model,
+        train_features,
+        train_target,
+        cv=cross_validation,
+        scoring={"r2": "r2", "mae": "neg_mean_absolute_error"},
+    )
+    tree_comparison.append(
+        {
+            "트리 개수": tree_count,
+            "평균 R²": scores["test_r2"].mean(),
+            "평균 MAE (kcal)": -scores["test_mae"].mean(),
+        }
+    )
+
+selected_tree_result = min(tree_comparison, key=lambda result: result["평균 MAE (kcal)"])
+selected_tree_count = selected_tree_result["트리 개수"]
+
+print("\n학습 데이터 3겹 교차검증: 랜덤 포레스트 트리 개수 비교")
+print(f"{'트리 개수':>12}{'평균 R²':>12}{'평균 MAE (kcal)':>20}")
+print("-" * 44)
+for result in tree_comparison:
+    print(
+        f"{result['트리 개수']:>12}"
+        f"{result['평균 R²']:>12.4f}"
+        f"{result['평균 MAE (kcal)']:>20.2f}"
+    )
+print(f"선택한 트리 개수 (교차검증 평균 MAE 기준): {selected_tree_count}")
+
 models = [
     (
-        "랜덤 포레스트 회귀",
+        f"랜덤 포레스트 회귀 ({selected_tree_count}개)",
         Pipeline(
             steps=[
                 ("preprocess", create_preprocessor()),
-                ("regressor", RandomForestRegressor(n_estimators=200, random_state=42)),
+                ("regressor", RandomForestRegressor(n_estimators=selected_tree_count, random_state=42)),
             ]
         ),
     ),
