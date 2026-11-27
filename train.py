@@ -28,11 +28,11 @@ print(df["whip"].dropna().unique())  # whip 열에 있는 빈칸을 제외한 �
 
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestRegressor
-from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.linear_model import Ridge
+from sklearn.metrics import mean_absolute_error, r2_score
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
-import joblib
 
 feature_columns = ["product_name", "size", "milk", "whip"]
 target_column = "calories"
@@ -45,31 +45,56 @@ train_features, test_features, train_target, test_target = train_test_split(
 
 categorical_columns = ["product_name", "size"]
 numeric_columns = ["milk", "whip"]
-preprocessor = ColumnTransformer(
-    transformers=[
-        ("category", OneHotEncoder(handle_unknown="ignore"), categorical_columns),
-        ("number", "passthrough", numeric_columns),
-    ]
-)
 
-calorie_model = Pipeline(
-    steps=[
-        ("preprocess", preprocessor),
-        ("regressor", RandomForestRegressor(n_estimators=200, random_state=42)),
-    ]
-)
 
-calorie_model.fit(train_features, train_target)
-predicted_calories = calorie_model.predict(test_features)
+def create_preprocessor():
+    return ColumnTransformer(
+        transformers=[
+            ("category", OneHotEncoder(handle_unknown="ignore"), categorical_columns),
+            ("number", "passthrough", numeric_columns),
+        ]
+    )
 
-mae = mean_absolute_error(test_target, predicted_calories)
-rmse = mean_squared_error(test_target, predicted_calories) ** 0.5
-r2 = r2_score(test_target, predicted_calories)
 
-print("\n모델 성능 평가")
-print(f"MAE: {mae:.2f}")
-print(f"RMSE: {rmse:.2f}")
-print(f"R²: {r2:.4f}")
+models = [
+    (
+        "랜덤 포레스트 회귀",
+        Pipeline(
+            steps=[
+                ("preprocess", create_preprocessor()),
+                ("regressor", RandomForestRegressor(n_estimators=200, random_state=42)),
+            ]
+        ),
+    ),
+    (
+        "릿지 회귀",
+        Pipeline(
+            steps=[
+                ("preprocess", create_preprocessor()),
+                ("regressor", Ridge()),
+            ]
+        ),
+    ),
+]
 
-joblib.dump(calorie_model, "calorie_model.joblib")
-print("모델 저장 완료: calorie_model.joblib")
+results = []
+for model_name, model in models:
+    model.fit(train_features, train_target)
+    predicted_calories = model.predict(test_features)
+    results.append(
+        {
+            "모델": model_name,
+            "R²": r2_score(test_target, predicted_calories),
+            "MAE (kcal)": mean_absolute_error(test_target, predicted_calories),
+        }
+    )
+
+print("\n모델 성능 비교 (같은 학습·평가 데이터)")
+print(f"{'모델':<24}{'R²':>10}{'MAE (kcal)':>16}")
+print("-" * 50)
+for result in results:
+    print(
+        f"{result['모델']:<24}"
+        f"{result['R²']:>10.4f}"
+        f"{result['MAE (kcal)']:>16.2f}"
+    )
